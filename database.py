@@ -69,3 +69,45 @@ def delete_expense(expense_id):
 
     conn.commit()
     conn.close()
+
+def create_budget_table():
+    conn = connect_db()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS budgets (
+            month TEXT PRIMARY KEY,
+            amount REAL NOT NULL
+        )
+    """)
+
+    conn.commit()
+    conn.close()
+
+
+def set_budget(month, amount):
+    conn = connect_db()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        INSERT OR REPLACE INTO budgets (month, amount)
+        VALUES (?, ?)
+    """, (month, amount))
+
+    conn.commit()
+    conn.close()
+
+
+def get_budget(month):
+    conn = connect_db()
+    cursor = conn.cursor()
+
+    cursor.execute(
+        "SELECT amount FROM budgets WHERE month = ?",
+        (month,)
+    )
+
+    result = cursor.fetchone()
+    conn.close()
+
+    return result[0] if result else 0

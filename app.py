@@ -8,7 +8,10 @@ from database import (
     create_table,
     add_expense,
     get_expenses,
-    delete_expense
+    delete_expense,
+    create_budget_table,
+    set_budget,
+    get_budget
 )
 
 # Page configuration
@@ -20,6 +23,7 @@ st.set_page_config(
 
 # Create database table
 create_table()
+create_budget_table()
 
 # Application heading
 st.title("💰 Smart Expense Tracker")
@@ -68,6 +72,61 @@ with st.sidebar.form("expense_form"):
             st.rerun()
         else:
             st.error("Please enter an expense name.")
+
+
+# Monthly Budget Management
+st.divider()
+st.subheader("💰 Monthly Budget Management")
+
+current_month = date.today().strftime("%Y-%m")
+
+with st.expander("Set or Update Monthly Budget"):
+    monthly_budget = st.number_input(
+        "Enter your monthly budget (₹)",
+        min_value=0.0,
+        value=float(get_budget(current_month)),
+        step=500.0
+    )
+
+    if st.button("Save Monthly Budget"):
+        if monthly_budget > 0:
+            set_budget(current_month, monthly_budget)
+            st.success("Monthly budget saved!")
+            st.rerun()
+        else:
+            st.warning("Please enter a budget greater than zero.")
+
+budget = get_budget(current_month)
+
+if budget > 0:
+    current_month_expenses = get_expenses()
+
+    monthly_spending = sum(
+        expense[2]
+        for expense in current_month_expenses
+        if expense[4].startswith(current_month)
+    )
+
+    remaining = budget - monthly_spending
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric("Monthly Budget", f"₹{budget:,.2f}")
+    col2.metric("Spent This Month", f"₹{monthly_spending:,.2f}")
+    col3.metric("Remaining Budget", f"₹{remaining:,.2f}")
+
+    progress = min(monthly_spending / budget, 1.0)
+
+    st.progress(progress)
+
+    if monthly_spending > budget:
+        st.error("You have exceeded your monthly budget!")
+    elif monthly_spending >= budget * 0.8:
+        st.warning("You have used 80% or more of your budget.")
+    else:
+        st.success("You are within your monthly budget!")
+else:
+    st.info("Set your monthly budget to start tracking your spending.")
 
 # Retrieve expenses
 expenses = get_expenses()
@@ -144,16 +203,65 @@ if expenses:
 
     st.divider()
 
-    # Transaction history
+# Transaction History and Filters
     st.subheader("📋 Transaction History")
 
-    display_df = df.copy()
+    st.write("Search and filter your expenses.")
+
+    filter_col1, filter_col2 = st.columns(2)
+
+    with filter_col1:
+        search_query = st.text_input(
+            "🔍 Search Expense",
+            placeholder="Enter expense name..."
+        )
+
+    with filter_col2:
+        selected_category = st.selectbox(
+            "Filter by Category",
+            ["All Categories"] + sorted(df["Category"].unique().tolist())
+        )
+
+    # Apply filters
+    filtered_df = df.copy()
+
+    if search_query:
+        filtered_df = filtered_df[
+            filtered_df["Title"].str.contains(
+                search_query,
+                case=False,
+                na=False
+            )
+        ]
+
+    if selected_category != "All Categories":
+        filtered_df = filtered_df[
+            filtered_df["Category"] == selected_category
+        ]
+
+    # Display filtered transactions
+    display_df = filtered_df.copy()
+
     display_df["Date"] = display_df["Date"].dt.strftime("%d-%m-%Y")
 
     st.dataframe(
         display_df,
         use_container_width=True,
         hide_index=True
+    )
+
+    st.caption(f"Showing {len(filtered_df)} of {len(df)} transactions.")
+
+    # CSV Export
+    st.subheader("📥 Export Your Expenses")
+
+    csv_data = filtered_df.to_csv(index=False).encode("utf-8")
+
+    st.download_button(
+        label="Download Expenses as CSV",
+        data=csv_data,
+        file_name="my_expenses.csv",
+        mime="text/csv"
     )
 
     # Delete transaction
